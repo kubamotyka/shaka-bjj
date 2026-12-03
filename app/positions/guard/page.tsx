@@ -1,5 +1,9 @@
 import Link from "next/link";
 
+import { Suspense } from "react";
+
+
+
 import { supabase } from "@/lib/supabase/client";
 
 
@@ -32,12 +36,15 @@ async function getGuardPositions(): Promise<GuardPosition[]> {
 
       display_order,
 
-      positions!position_areas_position_id_fkey!inner
-      (
+      positions!position_areas_position_id_fkey!inner (
+
         name,
+
         slug,
+
         description
-    ),
+
+      ),
 
       areas!inner (
 
@@ -91,11 +98,91 @@ async function getGuardPositions(): Promise<GuardPosition[]> {
 
 
 
-export default async function GuardPage() {
+async function GuardPositionsList() {
 
   const guardPositions = await getGuardPositions();
 
 
+
+  return (
+
+    <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+
+      {guardPositions.map((position) => (
+
+        <div
+
+          key={position.slug}
+
+          className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5"
+
+        >
+
+          <div className="flex items-start justify-between gap-4">
+
+            <h2 className="text-lg font-semibold">{position.name}</h2>
+
+
+
+            <span className="rounded-full bg-emerald-400/10 px-2.5 py-1 text-xs font-medium text-emerald-400">
+
+              {position.display_level}
+
+            </span>
+
+          </div>
+
+
+
+          {position.description && (
+
+            <p className="mt-2 text-sm leading-6 text-zinc-400">
+
+              {position.description}
+
+            </p>
+
+          )}
+
+        </div>
+
+      ))}
+
+    </section>
+
+  );
+
+}
+
+
+
+function GuardPositionsLoading() {
+
+  return (
+
+    <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+
+      {Array.from({ length: 6 }).map((_, index) => (
+
+        <div
+
+          key={index}
+
+          className="h-28 animate-pulse rounded-2xl border border-zinc-800 bg-zinc-900"
+
+        />
+
+      ))}
+
+    </section>
+
+  );
+
+}
+
+
+
+export default function GuardPage() {
 
   return (
 
@@ -147,49 +234,11 @@ export default async function GuardPage() {
 
 
 
-        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Suspense fallback={<GuardPositionsLoading />}>
 
-          {guardPositions.map((position) => (
+          <GuardPositionsList />
 
-            <div
-
-              key={position.slug}
-
-              className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5"
-
-            >
-
-              <div className="flex items-start justify-between gap-4">
-
-                <h2 className="text-lg font-semibold">{position.name}</h2>
-
-
-
-                <span className="rounded-full bg-emerald-400/10 px-2.5 py-1 text-xs font-medium text-emerald-400">
-
-                  {position.display_level}
-
-                </span>
-
-              </div>
-
-
-
-              {position.description && (
-
-                <p className="mt-2 text-sm leading-6 text-zinc-400">
-
-                  {position.description}
-
-                </p>
-
-              )}
-
-            </div>
-
-          ))}
-
-        </section>
+        </Suspense>
 
       </div>
 
