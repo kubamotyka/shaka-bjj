@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { supabase } from "@/lib/supabase/client";
+import { createClient } from "@/lib/supabase/server";
 
 type TechniqueDetails = {
   id: string;
@@ -36,7 +36,7 @@ type TechniqueVideo = {
 
 async function getTechnique(techniqueSlug: string): Promise<TechniqueDetails | null> {
 
-  "use cache";
+  const supabase = await createClient();
 
   const { data, error } = await supabase
     .from("techniques")
@@ -62,7 +62,7 @@ async function getTechnique(techniqueSlug: string): Promise<TechniqueDetails | n
 
 async function getTechniquePositions(techniqueId: string): Promise<TechniquePosition[]> {
 
-  "use cache";
+  const supabase = await createClient();
 
   const { data, error } = await supabase
     .from("technique_positions")
@@ -99,7 +99,7 @@ async function getTechniquePositions(techniqueId: string): Promise<TechniquePosi
 
 async function getTechniqueVideos(techniqueId: string): Promise<TechniqueVideo[]> {
 
-  "use cache";
+  const supabase = await createClient();
 
   const { data, error } = await supabase
     .from("technique_videos")

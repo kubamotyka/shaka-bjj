@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { supabase } from "@/lib/supabase/client";
+import { createClient } from "@/lib/supabase/server";
 import {Suspense} from "react";
 
 
@@ -26,7 +26,7 @@ type Area = {
 
 async function getArea(slug: string): Promise<Area | null> {
 
-  "use cache";
+  const supabase = await createClient();
 
   const { data, error } = await supabase
 
@@ -58,7 +58,7 @@ async function getArea(slug: string): Promise<Area | null> {
 
 async function getPositions(areaSlug: string): Promise<Position[]> {
 
-  "use cache";
+  const supabase = await createClient();
 
   const { data, error } = await supabase
 

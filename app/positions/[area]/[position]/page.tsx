@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { supabase } from "@/lib/supabase/client";
+import { createClient } from "@/lib/supabase/server";
 
 
 type PositionDetails = {
@@ -32,7 +32,8 @@ type Technique = {
 };
 
 async function getPosition(areaSlug: string,positionSlug: string): Promise<PositionDetails | null> {
-  "use cache";
+
+  const supabase = await createClient();
 
   const { data, error } = await supabase
     .from("position_areas")
@@ -68,8 +69,9 @@ async function getPosition(areaSlug: string,positionSlug: string): Promise<Posit
 }
 
 async function getChildPositions(areaSlug: string,parentPositionId: string): Promise<ChildPosition[]> {
-  "use cache";
 
+  const supabase = await createClient();
+  
   const { data, error } = await supabase
     .from("position_areas")
     .select(`
@@ -109,7 +111,8 @@ async function getChildPositions(areaSlug: string,parentPositionId: string): Pro
 
 
 async function getTechniques(positionId: string): Promise<Technique[]> {
-  "use cache";
+
+  const supabase = await createClient();
 
   const { data, error } = await supabase
     .from("technique_positions")
@@ -152,8 +155,8 @@ async function getTechniques(positionId: string): Promise<Technique[]> {
 }
 
 async function getAliases(positionId: string): Promise<string[]> {
-  "use cache";
-
+  const supabase = await createClient();
+  
   const { data, error } = await supabase
     .from("position_aliases")
     .select("alias")
