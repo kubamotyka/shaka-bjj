@@ -6,6 +6,27 @@ begin;
 -- Area: Submission Control
 -- =========================================================
 
+insert into public.areas (name, slug, description, display_order, is_active)
+values (
+    'Submission Control',
+    'submission-control',
+    'Positions focused on controlling submission setups.',
+    80,
+    true
+)
+on conflict (slug) do update set
+    name = excluded.name,
+    description = excluded.description,
+    display_order = excluded.display_order,
+    is_active = excluded.is_active;
+
+
+-- =========================================================
+-- SHAKA BJJ
+-- 009_seed_submission_control.sql
+-- Area: Submission Control
+-- =========================================================
+
 insert into public.positions (name, slug, description, applicability)
 values
 ('Armbar Control','armbar-control','Control configuration isolating the opponent''s arm and shoulder line before or during an armbar finishing sequence.','both'),
