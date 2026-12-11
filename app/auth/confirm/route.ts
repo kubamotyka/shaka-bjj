@@ -23,6 +23,6 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.redirect(
-    new URL("/auth/sign-up?error=confirmation_failed", request.url)
+    new URL("/auth/login?error=confirmation_failed", request.url)
   );
 }

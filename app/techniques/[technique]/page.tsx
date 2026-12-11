@@ -1,6 +1,14 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import Disclosure from "@/components/submissions/disclosure";
+import {
+  ReportTechniqueForm,
+  ReportVideoForm,
+  SuggestVideoForm,
+} from "@/components/submissions/forms";
+import LoginPrompt from "@/components/submissions/login-prompt";
+import { getCurrentProfile } from "@/lib/auth/profile";
 import { createClient } from "@/lib/supabase/server";
 
 type TechniqueDetails = {
@@ -14,6 +22,7 @@ type TechniqueDetails = {
 };
 
 type TechniquePosition = {
+  id: string;
   name: string;
   slug: string;
   perspective: string;
@@ -23,6 +32,7 @@ type TechniquePosition = {
 
 type TechniqueVideo = {
   id: string;
+  video_id: string;
   youtube_video_id: string;
   title: string | null;
   channel_name: string | null;
@@ -34,13 +44,15 @@ type TechniqueVideo = {
   display_order: number;
 };
 
-async function getTechnique(techniqueSlug: string): Promise<TechniqueDetails | null> {
-
+async function getTechnique(
+  techniqueSlug: string,
+): Promise<TechniqueDetails | null> {
   const supabase = await createClient();
 
   const { data, error } = await supabase
     .from("techniques")
-    .select(`
+    .select(
+      `
       id,
       name,
       slug,
@@ -48,7 +60,8 @@ async function getTechnique(techniqueSlug: string): Promise<TechniqueDetails | n
       technique_type,
       difficulty,
       applicability
-    `)
+    `,
+    )
     .eq("slug", techniqueSlug)
     .eq("status", "published")
     .maybeSingle();
@@ -60,21 +73,25 @@ async function getTechnique(techniqueSlug: string): Promise<TechniqueDetails | n
   return data;
 }
 
-async function getTechniquePositions(techniqueId: string): Promise<TechniquePosition[]> {
-
+async function getTechniquePositions(
+  techniqueId: string,
+): Promise<TechniquePosition[]> {
   const supabase = await createClient();
 
   const { data, error } = await supabase
     .from("technique_positions")
-    .select(`
+    .select(
+      `
       perspective,
       relation_type,
       is_primary,
       positions!inner (
+        id,
         name,
         slug
       )
-    `)
+    `,
+    )
     .eq("technique_id", techniqueId)
     .order("is_primary", { ascending: false });
 
@@ -88,6 +105,7 @@ async function getTechniquePositions(techniqueId: string): Promise<TechniquePosi
       : item.positions;
 
     return {
+      id: position.id,
       name: position.name,
       slug: position.slug,
       perspective: item.perspective,
@@ -97,13 +115,34 @@ async function getTechniquePositions(techniqueId: string): Promise<TechniquePosi
   });
 }
 
-async function getTechniqueVideos(techniqueId: string): Promise<TechniqueVideo[]> {
+async function getPrimaryAreaSlug(positionId: string): Promise<string | null> {
+  const supabase = await createClient();
 
+  const { data, error } = await supabase
+    .from("position_areas")
+    .select("areas!inner ( slug )")
+    .eq("position_id", positionId)
+    .eq("is_primary", true)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(`Failed to load position area: ${error.message}`);
+  }
+
+  const area = Array.isArray(data?.areas) ? data.areas[0] : data?.areas;
+
+  return area?.slug ?? null;
+}
+
+async function getTechniqueVideos(
+  techniqueId: string,
+): Promise<TechniqueVideo[]> {
   const supabase = await createClient();
 
   const { data, error } = await supabase
     .from("technique_videos")
-    .select(`
+    .select(
+      `
       id,
       start_seconds,
       end_seconds,
@@ -111,12 +150,14 @@ async function getTechniqueVideos(techniqueId: string): Promise<TechniqueVideo[]
       is_primary,
       display_order,
       videos!inner (
+        id,
         youtube_video_id,
         title,
         channel_name,
         language_code
       )
-    `)
+    `,
+    )
     .eq("technique_id", techniqueId)
     .order("is_primary", { ascending: false })
     .order("display_order", { ascending: true });
@@ -126,12 +167,11 @@ async function getTechniqueVideos(techniqueId: string): Promise<TechniqueVideo[]
   }
 
   return data.map((item) => {
-    const video = Array.isArray(item.videos)
-      ? item.videos[0]
-      : item.videos;
+    const video = Array.isArray(item.videos) ? item.videos[0] : item.videos;
 
     return {
       id: item.id,
+      video_id: video.id,
       youtube_video_id: video.youtube_video_id,
       title: video.title,
       channel_name: video.channel_name,
@@ -146,7 +186,6 @@ async function getTechniqueVideos(techniqueId: string): Promise<TechniqueVideo[]
 }
 
 function formatApplicability(value: string) {
-
   switch (value) {
     case "gi_only":
       return "Gi";
@@ -162,14 +201,9 @@ function formatApplicability(value: string) {
 }
 
 function formatTechniqueType(value: string) {
-
   return value
     .split("_")
-    .map(
-      (word) =>
-        word.charAt(0).toUpperCase() +
-        word.slice(1)
-    )
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
 }
 
@@ -188,10 +222,7 @@ function formatTime(seconds: number) {
   return `${minutes}:${remainingSeconds.toString().padStart(2, "0")}`;
 }
 
-function buildYouTubeUrl(
-  videoId: string,
-  startSeconds: number | null
-): string {
+function buildYouTubeUrl(videoId: string, startSeconds: number | null): string {
   const baseUrl = "https://www.youtube.com/watch?v=" + videoId;
 
   if (startSeconds === null) {
@@ -201,43 +232,47 @@ function buildYouTubeUrl(
   return baseUrl + "&t=" + startSeconds + "s";
 }
 
-async function TechniqueContent({params,}: {params: Promise<{ technique: string }>;}) {
-
+async function TechniqueContent({
+  params,
+}: {
+  params: Promise<{ technique: string }>;
+}) {
   const { technique: techniqueSlug } = await params;
-
   const technique = await getTechnique(techniqueSlug);
 
   if (!technique) {
     notFound();
   }
 
-  const [positions, videos] = await Promise.all([
+  const [positions, videos, profile] = await Promise.all([
     getTechniquePositions(technique.id),
     getTechniqueVideos(technique.id),
+    getCurrentProfile(),
   ]);
 
   const primaryPosition =
     positions.find(
-      (position) =>
-        position.is_primary &&
-        position.relation_type === "start"
-    ) ??
-    positions.find((position) => position.relation_type === "start");
+      (position) => position.is_primary && position.relation_type === "start",
+    ) ?? positions.find((position) => position.relation_type === "start");
+
+  const primaryAreaSlug = primaryPosition
+    ? await getPrimaryAreaSlug(primaryPosition.id)
+    : null;
+
+  const canSubmit = profile !== null && !profile.is_banned;
+  const returnPath = `/techniques/${technique.slug}`;
 
   return (
-    <main className="min-h-screen bg-zinc-950 text-white">
-
+    <main className="flex-1 bg-zinc-950 text-white">
       <div className="mx-auto w-full max-w-5xl px-5 py-10 sm:px-8 sm:py-16">
-        {primaryPosition ? (
-
+        {primaryPosition && primaryAreaSlug ? (
           <Link
-            href={"/positions/guard/" + primaryPosition.slug}
+            href={`/positions/${primaryAreaSlug}/${primaryPosition.slug}`}
             className="text-sm font-medium text-zinc-400 transition hover:text-emerald-400"
           >
             ← Back to {primaryPosition.name}
           </Link>
         ) : (
-
           <Link
             href="/"
             className="text-sm font-medium text-zinc-400 transition hover:text-emerald-400"
@@ -247,7 +282,6 @@ async function TechniqueContent({params,}: {params: Promise<{ technique: string 
         )}
 
         <header className="mb-12 mt-8">
-
           <p className="mb-2 text-sm font-semibold uppercase tracking-[0.25em] text-emerald-400">
             Technique
           </p>
@@ -257,14 +291,12 @@ async function TechniqueContent({params,}: {params: Promise<{ technique: string 
           </h1>
 
           {technique.description && (
-
             <p className="mt-4 max-w-2xl text-base leading-7 text-zinc-400 sm:text-lg">
               {technique.description}
             </p>
           )}
 
           <div className="mt-5 flex flex-wrap gap-2">
-
             <span className="rounded-full bg-emerald-400/10 px-3 py-1.5 text-xs font-medium text-emerald-400">
               {formatTechniqueType(technique.technique_type)}
             </span>
@@ -280,17 +312,11 @@ async function TechniqueContent({params,}: {params: Promise<{ technique: string 
         </header>
 
         {positions.length > 0 && (
-
           <section className="mb-12">
-
-            <h2 className="mb-5 text-xl font-semibold">
-              Positions
-            </h2>
+            <h2 className="mb-5 text-xl font-semibold">Positions</h2>
 
             <div className="flex flex-wrap gap-2">
-
               {positions.map((position) => (
-
                 <span
                   key={position.slug + "-" + position.relation_type}
                   className="rounded-full border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-300"
@@ -305,73 +331,76 @@ async function TechniqueContent({params,}: {params: Promise<{ technique: string 
         )}
 
         <section>
-
-          <h2 className="mb-5 text-xl font-semibold">
-            Instructional videos
-          </h2>
+          <h2 className="mb-5 text-xl font-semibold">Instructional videos</h2>
 
           {videos.length > 0 ? (
-
             <div className="grid grid-cols-1 gap-4">
               {videos.map((video) => {
                 const youtubeUrl = buildYouTubeUrl(
                   video.youtube_video_id,
-                  video.start_seconds
+                  video.start_seconds,
                 );
 
                 return (
-                  <a
-                    key={video.id}
-                    href={youtubeUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="group rounded-2xl border border-zinc-800 bg-zinc-900 p-5 transition hover:border-emerald-500 hover:bg-zinc-900/80"
-                  >
+                  <div key={video.id}>
+                    <a
+                      href={youtubeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group block rounded-2xl border border-zinc-800 bg-zinc-900 p-5 transition hover:border-emerald-500 hover:bg-zinc-900/80"
+                    >
+                      <div className="flex items-start justify-between gap-4">
+                        <div>
+                          <h3 className="text-lg font-semibold">
+                            {video.title ?? "Watch on YouTube"}
+                          </h3>
 
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <h3 className="text-lg font-semibold">
-                          {video.title ?? "Watch on YouTube"}
-                        </h3>
+                          {video.channel_name && (
+                            <p className="mt-1 text-sm text-zinc-500">
+                              {video.channel_name}
+                            </p>
+                          )}
+                        </div>
 
-                        {video.channel_name && (
-                          <p className="mt-1 text-sm text-zinc-500">
-                            {video.channel_name}
-                          </p>
-                        )}
+                        <span
+                          aria-hidden="true"
+                          className="text-xl text-zinc-500 transition group-hover:translate-x-1 group-hover:text-emerald-400"
+                        >
+                          →
+                        </span>
                       </div>
 
-                      <span
-                        aria-hidden="true"
-                        className="text-xl text-zinc-500 transition group-hover:translate-x-1 group-hover:text-emerald-400"
+                      {video.start_seconds !== null && (
+                        <p className="mt-4 text-sm font-medium text-emerald-400">
+                          Starts at {formatTime(video.start_seconds)}
+                          {video.end_seconds !== null && (
+                            <>{" · ends at " + formatTime(video.end_seconds)}</>
+                          )}
+                        </p>
+                      )}
+
+                      {video.start_seconds === null && (
+                        <p className="mt-4 text-sm text-zinc-400">
+                          Full video
+                        </p>
+                      )}
+
+                      {video.notes && (
+                        <p className="mt-3 text-sm leading-6 text-zinc-400">
+                          {video.notes}
+                        </p>
+                      )}
+                    </a>
+
+                    {canSubmit && (
+                      <Disclosure
+                        summary="Report a problem with this video"
+                        className="mt-2"
                       >
-                        →
-                      </span>
-                    </div>
-
-                    {video.start_seconds !== null && (
-                      <p className="mt-4 text-sm font-medium text-emerald-400">
-                        Starts at {formatTime(video.start_seconds)}
-                        {video.end_seconds !== null && (
-                          <>
-                            {" · ends at " + formatTime(video.end_seconds)}
-                          </>
-                        )}
-                      </p>
+                        <ReportVideoForm videoId={video.video_id} />
+                      </Disclosure>
                     )}
-
-                    {video.start_seconds === null && (
-                      <p className="mt-4 text-sm text-zinc-400">
-                        Full video
-                      </p>
-                    )}
-
-                    {video.notes && (
-                      <p className="mt-3 text-sm leading-6 text-zinc-400">
-                        {video.notes}
-                      </p>
-                    )}
-                  </a>
+                  </div>
                 );
               })}
             </div>
@@ -383,21 +412,46 @@ async function TechniqueContent({params,}: {params: Promise<{ technique: string 
             </div>
           )}
         </section>
+
+        <section className="mt-12">
+          <h2 className="mb-5 text-xl font-semibold">Help improve this page</h2>
+
+          {profile === null ? (
+            <LoginPrompt next={returnPath}>
+              Know a better video, or spotted a mistake?
+            </LoginPrompt>
+          ) : profile.is_banned ? (
+            <p className="text-sm text-zinc-400">
+              Your account is restricted, so you cannot send submissions.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              <Disclosure summary="Suggest another video">
+                <SuggestVideoForm techniqueId={technique.id} />
+              </Disclosure>
+
+              <Disclosure summary="Report a mistake in this technique">
+                <ReportTechniqueForm techniqueId={technique.id} />
+              </Disclosure>
+            </div>
+          )}
+        </section>
       </div>
     </main>
   );
 }
 
-export default function TechniquePage({params,}: {params: Promise<{ technique: string }>;}) {
-
+export default function TechniquePage({
+  params,
+}: {
+  params: Promise<{ technique: string }>;
+}) {
   return (
     <Suspense
       fallback={
-        <main className="min-h-screen bg-zinc-950 text-white">
+        <main className="flex-1 bg-zinc-950 text-white">
           <div className="mx-auto w-full max-w-5xl px-5 py-10 sm:px-8 sm:py-16">
-            <p className="text-zinc-400">
-              Loading technique...
-            </p>
+            <p className="text-zinc-400">Loading technique...</p>
           </div>
         </main>
       }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { FormEvent, useState } from "react";
-import { supabase } from "@/lib/supabase/client";
+import { createClient } from "@/lib/supabase/client";
 
 type PositionResult = {
   id: string;
@@ -84,8 +84,9 @@ export default function SearchPage() {
     setError(null);
     setSearched(true);
 
-
     try {
+
+      const supabase = await createClient();
 
       const [positionResponse, aliasResponse, techniqueResponse] =
 
@@ -249,7 +250,7 @@ export default function SearchPage() {
 
   return (
 
-    <main className="min-h-screen bg-zinc-950 text-white">
+    <main className="flex-1 bg-zinc-950 text-white">
 
       <div className="mx-auto w-full max-w-5xl px-5 py-10 sm:px-8 sm:py-16">
 

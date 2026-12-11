@@ -156,7 +156,7 @@ async function getTechniques(positionId: string): Promise<Technique[]> {
 
 async function getAliases(positionId: string): Promise<string[]> {
   const supabase = await createClient();
-  
+
   const { data, error } = await supabase
     .from("position_aliases")
     .select("alias")
@@ -200,7 +200,7 @@ async function PositionContent({params,}: {params: Promise<{ area: string; posit
   ]);
 
   return (
-    <main className="min-h-screen bg-zinc-950 text-white">
+    <main className="flex-1 bg-zinc-950 text-white">
       <div className="mx-auto w-full max-w-5xl px-5 py-10 sm:px-8 sm:py-16">
         <Link
           href={`/positions/${areaSlug}`}
@@ -365,7 +365,7 @@ export default function PositionPage({params,}: {params: Promise<{ area: string;
   return (
     <Suspense
       fallback={
-        <main className="min-h-screen bg-zinc-950 text-white">
+        <main className="flex-1 bg-zinc-950 text-white">
           <div className="mx-auto w-full max-w-5xl px-5 py-10 sm:px-8 sm:py-16">
             <p className="text-zinc-400">Loading position...</p>
           </div>
