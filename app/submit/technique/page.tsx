@@ -41,7 +41,7 @@ async function getPositionOptions() {
         slug,
         display_order
       ),
-      positions!inner (
+      positions!position_areas_position_id_fkey!inner (
         id,
         name,
         slug

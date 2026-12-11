@@ -287,8 +287,16 @@ async function PositionContent({params,}: {params: Promise<{ area: string; posit
 
             <section className={children.length > 0 ? "mt-12" : ""}>
 
-              <h2 className="mb-5 text-xl font-semibold">Techniques</h2>
-
+              <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h2 className="text-xl font-semibold">Techniques</h2>
+                <Link
+                  href={`/submit/technique?position=${position.slug}`}
+                  className="text-sm font-medium text-zinc-400 transition hover:text-emerald-400"
+                >
+                  Suggest a technique
+                </Link>
+              </div>
+              
               {techniques.length > 0 ? (
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
