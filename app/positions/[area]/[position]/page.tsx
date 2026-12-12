@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { getCurrentProfile, isStaff } from "@/lib/auth/profile";
 import { createClient } from "@/lib/supabase/server";
-
 
 type PositionDetails = {
   id: string;
@@ -31,13 +31,16 @@ type Technique = {
   display_order: number;
 };
 
-async function getPosition(areaSlug: string,positionSlug: string): Promise<PositionDetails | null> {
-
+async function getPosition(
+  areaSlug: string,
+  positionSlug: string,
+): Promise<PositionDetails | null> {
   const supabase = await createClient();
 
   const { data, error } = await supabase
     .from("position_areas")
-    .select(`
+    .select(
+      `
       positions!position_areas_position_id_fkey!inner (
         id,
         name,
@@ -48,7 +51,8 @@ async function getPosition(areaSlug: string,positionSlug: string): Promise<Posit
       areas!inner (
         slug
       )
-    `)
+    `,
+    )
     .eq("areas.slug", areaSlug)
     .eq("positions.slug", positionSlug)
     .maybeSingle();
@@ -68,13 +72,16 @@ async function getPosition(areaSlug: string,positionSlug: string): Promise<Posit
   return position;
 }
 
-async function getChildPositions(areaSlug: string,parentPositionId: string): Promise<ChildPosition[]> {
-
+async function getChildPositions(
+  areaSlug: string,
+  parentPositionId: string,
+): Promise<ChildPosition[]> {
   const supabase = await createClient();
-  
+
   const { data, error } = await supabase
     .from("position_areas")
-    .select(`
+    .select(
+      `
       display_level,
       display_order,
       positions!position_areas_position_id_fkey!inner (
@@ -85,7 +92,8 @@ async function getChildPositions(areaSlug: string,parentPositionId: string): Pro
       areas!inner (
         slug
       )
-    `)
+    `,
+    )
     .eq("areas.slug", areaSlug)
     .eq("parent_position_id", parentPositionId)
     .order("display_order", { ascending: true });
@@ -109,14 +117,13 @@ async function getChildPositions(areaSlug: string,parentPositionId: string): Pro
   });
 }
 
-
 async function getTechniques(positionId: string): Promise<Technique[]> {
-
   const supabase = await createClient();
 
   const { data, error } = await supabase
     .from("technique_positions")
-    .select(`
+    .select(
+      `
       perspective,
       display_order,
       techniques!inner (
@@ -127,7 +134,8 @@ async function getTechniques(positionId: string): Promise<Technique[]> {
         difficulty,
         applicability
       )
-    `)
+    `,
+    )
     .eq("position_id", positionId)
     .eq("relation_type", "start")
     .order("display_order", { ascending: true });
@@ -185,7 +193,11 @@ function formatApplicability(value: string) {
   }
 }
 
-async function PositionContent({params,}: {params: Promise<{ area: string; position: string }>;}) {
+async function PositionContent({
+  params,
+}: {
+  params: Promise<{ area: string; position: string }>;
+}) {
   const { area: areaSlug, position: positionSlug } = await params;
   const position = await getPosition(areaSlug, positionSlug);
 
@@ -193,11 +205,21 @@ async function PositionContent({params,}: {params: Promise<{ area: string; posit
     notFound();
   }
 
-  const [children, aliases, techniques] = await Promise.all([
+  const [children, aliases, techniques, profile] = await Promise.all([
     getChildPositions(areaSlug, position.id),
     getAliases(position.id),
     getTechniques(position.id),
+    getCurrentProfile(),
   ]);
+
+  // Admins add techniques directly; everyone else suggests them. Either way
+  // the form opens with this position already selected. Logged-out visitors
+  // are sent to log in first and then come back to the same form.
+  const staff = isStaff(profile);
+  const encodedSlug = encodeURIComponent(position.slug);
+  const suggestHref = staff
+    ? `/admin/techniques/new?position=${encodedSlug}`
+    : `/submit/technique?position=${encodedSlug}`;
 
   return (
     <main className="flex-1 bg-zinc-950 text-white">
@@ -240,136 +262,131 @@ async function PositionContent({params,}: {params: Promise<{ area: string; posit
           </div>
         </header>
 
-            {children.length > 0 && (
-              <section>
-                <h2 className="mb-5 text-xl font-semibold">Variants</h2>
+        {children.length > 0 && (
+          <section>
+            <h2 className="mb-5 text-xl font-semibold">Variants</h2>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {children.map((child) => (
-
-                    <Link
-                      key={child.slug}
-                      href={`/positions/${areaSlug}/${child.slug}`}
-                      className="group rounded-2xl border border-zinc-800 bg-zinc-900 p-5 transition hover:border-emerald-500 hover:bg-zinc-900/80"
-                    >
-
-                      <div className="flex items-start justify-between gap-4">
-
-                        <h3 className="text-lg font-semibold">{child.name}</h3>
-
-                        <div className="flex items-center gap-3">
-
-                          <span className="rounded-full bg-emerald-400/10 px-2.5 py-1 text-xs font-medium text-emerald-400">
-                            {child.display_level}
-                          </span>
-
-                          <span
-                            aria-hidden="true"
-                            className="text-zinc-500 transition group-hover:translate-x-1 group-hover:text-emerald-400"
-                          >
-                            →
-                          </span>
-                        </div>
-                      </div>
-
-                      {child.description && (
-
-                        <p className="mt-2 text-sm leading-6 text-zinc-400">
-                          {child.description}
-                        </p>
-                      )}
-
-                    </Link>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            <section className={children.length > 0 ? "mt-12" : ""}>
-
-              <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h2 className="text-xl font-semibold">Techniques</h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {children.map((child) => (
                 <Link
-                  href={`/submit/technique?position=${position.slug}`}
-                  className="text-sm font-medium text-zinc-400 transition hover:text-emerald-400"
+                  key={child.slug}
+                  href={`/positions/${areaSlug}/${child.slug}`}
+                  className="group rounded-2xl border border-zinc-800 bg-zinc-900 p-5 transition hover:border-emerald-500 hover:bg-zinc-900/80"
                 >
-                  Suggest a technique
+                  <div className="flex items-start justify-between gap-4">
+                    <h3 className="text-lg font-semibold">{child.name}</h3>
+
+                    <div className="flex items-center gap-3">
+                      <span className="rounded-full bg-emerald-400/10 px-2.5 py-1 text-xs font-medium text-emerald-400">
+                        {child.display_level}
+                      </span>
+
+                      <span
+                        aria-hidden="true"
+                        className="text-zinc-500 transition group-hover:translate-x-1 group-hover:text-emerald-400"
+                      >
+                        →
+                      </span>
+                    </div>
+                  </div>
+
+                  {child.description && (
+                    <p className="mt-2 text-sm leading-6 text-zinc-400">
+                      {child.description}
+                    </p>
+                  )}
                 </Link>
-              </div>
-              
-              {techniques.length > 0 ? (
+              ))}
+            </div>
+          </section>
+        )}
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {techniques.map((technique) => (
+        <section className={children.length > 0 ? "mt-12" : ""}>
+          <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h2 className="text-xl font-semibold">Techniques</h2>
 
-                    <Link
-                      key={technique.slug}
-                      href={`/techniques/${technique.slug}`}
-                      className="group rounded-2xl border border-zinc-800 bg-zinc-900 p-5 transition hover:border-emerald-500 hover:bg-zinc-900/80"
+            {techniques.length > 0 && (
+              <Link
+                href={suggestHref}
+                className="text-sm font-medium text-zinc-400 transition hover:text-emerald-400"
+              >
+                {staff ? "Add a technique" : "Suggest a technique"}
+              </Link>
+            )}
+          </div>
+
+          {techniques.length > 0 ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {techniques.map((technique) => (
+                <Link
+                  key={technique.slug}
+                  href={`/techniques/${technique.slug}`}
+                  className="group rounded-2xl border border-zinc-800 bg-zinc-900 p-5 transition hover:border-emerald-500 hover:bg-zinc-900/80"
+                >
+                  <div className="flex items-start justify-between gap-4">
+                    <h3 className="text-lg font-semibold">{technique.name}</h3>
+
+                    <span
+                      aria-hidden="true"
+                      className="text-zinc-500 transition group-hover:translate-x-1 group-hover:text-emerald-400"
                     >
+                      →
+                    </span>
+                  </div>
 
-                      <div className="flex items-start justify-between gap-4">
+                  {technique.description && (
+                    <p className="mt-2 text-sm leading-6 text-zinc-400">
+                      {technique.description}
+                    </p>
+                  )}
 
-                        <h3 className="text-lg font-semibold">
-                          {technique.name}
-                        </h3>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <span className="rounded-full bg-emerald-400/10 px-2.5 py-1 text-xs font-medium capitalize text-emerald-400">
+                      {technique.technique_type}
+                    </span>
 
-                        <span
-                          aria-hidden="true"
-                          className="text-zinc-500 transition group-hover:translate-x-1 group-hover:text-emerald-400"
-                        >
-                          →
-                        </span>
-                      </div>
+                    <span className="rounded-full border border-zinc-700 px-2.5 py-1 text-xs capitalize text-zinc-400">
+                      {technique.difficulty}
+                    </span>
 
-                      {technique.description && (
+                    <span className="rounded-full border border-zinc-700 px-2.5 py-1 text-xs text-zinc-400">
+                      {formatApplicability(technique.applicability)}
+                    </span>
 
-                        <p className="mt-2 text-sm leading-6 text-zinc-400">
-                          {technique.description}
-                        </p>
-                      )}
+                    {technique.perspective !== "neutral" && (
+                      <span className="rounded-full border border-zinc-700 px-2.5 py-1 text-xs capitalize text-zinc-400">
+                        {technique.perspective}
+                      </span>
+                    )}
+                  </div>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
+              <p className="text-zinc-400">
+                No techniques have been added for this position yet.
+              </p>
 
-                      <div className="mt-4 flex flex-wrap gap-2">
-
-                        <span className="rounded-full bg-emerald-400/10 px-2.5 py-1 text-xs font-medium capitalize text-emerald-400">
-                          {technique.technique_type}
-                        </span>
-
-                        <span className="rounded-full border border-zinc-700 px-2.5 py-1 text-xs capitalize text-zinc-400">
-                          {technique.difficulty}
-                        </span>
-
-                        <span className="rounded-full border border-zinc-700 px-2.5 py-1 text-xs text-zinc-400">
-                          {formatApplicability(technique.applicability)}
-                        </span>
-
-                        {technique.perspective !== "neutral" && (
-
-                          <span className="rounded-full border border-zinc-700 px-2.5 py-1 text-xs capitalize text-zinc-400">
-                            {technique.perspective}
-                          </span>
-                        )}
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-
-                <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
-
-                  <p className="text-zinc-400">
-                    Techniques for this position will be added soon.
-                  </p>
-
-                </div>
-              )}
-            </section>
+              <Link
+                href={suggestHref}
+                className="mt-4 inline-flex h-11 items-center rounded-xl bg-emerald-500 px-5 text-sm font-semibold text-zinc-950 transition hover:bg-emerald-400"
+              >
+                {staff ? "Add the first technique" : "Suggest the first technique"}
+              </Link>
+            </div>
+          )}
+        </section>
       </div>
     </main>
   );
 }
 
-export default function PositionPage({params,}: {params: Promise<{ area: string; position: string }>;}) {
+export default function PositionPage({
+  params,
+}: {
+  params: Promise<{ area: string; position: string }>;
+}) {
   return (
     <Suspense
       fallback={

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useId, useState } from "react";
 import {
   errorClass,
@@ -36,8 +37,11 @@ export type FieldDef =
       kind: "select";
       name: string;
       label: string;
-      groups: FieldGroup[];
+      groups?: FieldGroup[];
+      options?: FieldOption[];
       emptyLabel: string;
+      // When required, the empty choice is only a prompt and cannot be picked.
+      required?: boolean;
       defaultValue?: string;
       help?: string;
     }
@@ -55,6 +59,7 @@ type SubmissionFormProps = {
   hidden?: Record<string, string>;
   submitLabel: string;
   pendingLabel?: string;
+  anotherLabel?: string;
 };
 
 const textareaClass =
@@ -84,6 +89,7 @@ function FormBody({
   hidden = {},
   submitLabel,
   pendingLabel = "Sending...",
+  anotherLabel = "Send another",
   onSendAnother,
 }: SubmissionFormProps & { onSendAnother: () => void }) {
   const [state, formAction, isPending] = useActionState(
@@ -98,13 +104,23 @@ function FormBody({
         <div role="status" className={successClass}>
           {state.message}
         </div>
-        <button
-          type="button"
-          onClick={onSendAnother}
-          className="text-sm font-medium text-zinc-400 transition hover:text-emerald-400"
-        >
-          Send another
-        </button>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          {state.link && (
+            <Link
+              href={state.link.href}
+              className="text-sm font-medium text-emerald-400 underline-offset-4 hover:underline"
+            >
+              {state.link.label}
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={onSendAnother}
+            className="text-sm font-medium text-zinc-400 transition hover:text-emerald-400"
+          >
+            {anotherLabel}
+          </button>
+        </div>
       </div>
     );
   }
@@ -209,11 +225,19 @@ function Field({
       ) : field.kind === "select" ? (
         <select
           {...common}
+          required={field.required}
           defaultValue={value ?? field.defaultValue ?? ""}
           className={selectClass}
         >
-          <option value="">{field.emptyLabel}</option>
-          {field.groups.map((group) => (
+          <option value="" disabled={field.required}>
+            {field.emptyLabel}
+          </option>
+          {field.options?.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+          {field.groups?.map((group) => (
             <optgroup key={group.label} label={group.label}>
               {group.options.map((option) => (
                 <option key={option.value} value={option.value}>

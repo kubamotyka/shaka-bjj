@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { signOut } from "@/app/auth/actions";
-import { getCurrentProfile } from "@/lib/auth/profile";
+import { getCurrentProfile, isStaff } from "@/lib/auth/profile";
 
 export default function SiteHeader() {
   return (
@@ -67,12 +67,20 @@ async function UserMenu() {
         </span>
       ) : null}
 
-      <Link href="/submit/technique" className={linkClass}>
-        Suggest
-      </Link>
-      <Link href="/account/submissions" className={linkClass}>
-        Submissions
-      </Link>
+      {isStaff(profile) ? (
+        <Link href="/admin/techniques/new" className={linkClass}>
+          Add technique
+        </Link>
+      ) : (
+        <>
+          <Link href="/submit/technique" className={linkClass}>
+            Suggest
+          </Link>
+          <Link href="/account/submissions" className={linkClass}>
+            Submissions
+          </Link>
+        </>
+      )}
 
       <span
         className="hidden max-w-[10rem] truncate text-sm text-zinc-500 lg:inline"
